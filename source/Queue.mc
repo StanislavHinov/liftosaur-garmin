@@ -22,6 +22,15 @@ module Queue {
         return e;
     }
 
+    function hasFinish(q) {
+        for (var i = 0; i < q.size(); i++) {
+            if (q[i]["t"].equals("finish")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function isFull(q) {
         return q.size() >= Config.QUEUE_CAP;
     }

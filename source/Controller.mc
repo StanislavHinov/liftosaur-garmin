@@ -77,6 +77,12 @@ class Controller {
             return;
         }
         _sync.drain();
+        // Until the server has the finish, it still reports that workout as current: adopting it
+        // would start a second, empty Garmin activity (issue #8).
+        if (Queue.hasFinish(Store.queue())) {
+            _ui.showWaiting(null);
+            return;
+        }
         _ui.showLoading();
         _api.request(Requests.current(), method(:onBootCurrent));
     }
