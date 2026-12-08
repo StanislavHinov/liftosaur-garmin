@@ -561,3 +561,47 @@ function controllerKeepsRestOfWatchSetWhenItsReplyComes(logger as Test.Logger) a
     Test.assert(Store.rest()["at"] <= at);
     return true;
 }
+
+// Issue #8: a refresh while the finish is on its way must not adopt the workout being finished,
+// or a second, empty Garmin activity starts and is saved when the finish lands.
+(:test)
+function controllerBootWhileFinishInFlightDoesNotResumeWorkout(logger as Test.Logger) as Boolean {
+    var api = new FakeApi();
+    var rec = new FakeRec();
+    var ui = new FakeUi();
+    var c = ControllerUtil.startedController(api, rec, ui);
+    c.finish();
+    Test.assertEqual(api.last()["path"], "/workout/finish");
+    var sent = api.requests.size();
+    c.boot();
+    Test.assertEqual(api.requests.size(), sent);
+    Test.assertEqual(ui.lastShown(), "waiting");
+    Test.assertEqual(rec.started, 1);
+    api.respond(200, {"data" => {}});
+    Test.assertEqual(Store.queue().size(), 0);
+    c.boot();
+    Test.assertEqual(api.last()["path"], "/workout/current");
+    return true;
+}
+
+(:test)
+function controllerBootWithQueuedFinishSendsItAndWaits(logger as Test.Logger) as Boolean {
+    Store.clearAll();
+    Store.setQueue([Queue.finish(Fixtures.START, Fixtures.START + 1000l, null)]);
+    var api = new FakeApi();
+    var rec = new FakeRec();
+    var ui = new FakeUi();
+    var c = new Controller(api, rec, ui);
+    c.boot();
+    Test.assertEqual(api.requests.size(), 1);
+    Test.assertEqual(api.last()["path"], "/workout/finish");
+    Test.assertEqual(ui.lastShown(), "waiting");
+    api.respond(-104, null);
+    c.boot();
+    for (var i = 0; i < api.requests.size(); i++) {
+        Test.assertEqual(api.requests[i]["path"], "/workout/finish");
+    }
+    Test.assertEqual(rec.started, 0);
+    Test.assertEqual(ui.lastShown(), "waiting");
+    return true;
+}
