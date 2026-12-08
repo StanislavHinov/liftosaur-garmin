@@ -1,6 +1,6 @@
 # Connect IQ Store listing
 
-Paste these into the form at https://apps.garmin.com/developer when you upload `bin/LiftosaurGarmin.iq`.
+Paste these into the form at https://apps.garmin.com/developer/dashboard when you upload `bin/LiftosaurGarmin.iq`.
 
 ## App type
 
@@ -38,6 +38,11 @@ Requirements:
 - Garmin Connect must be running on your phone during the workout.
 
 Unofficial: not affiliated with Liftosaur or Garmin.
+
+## What's new (1.2.0)
+
+- Weight and reps changed on the phone now show on the watch's current set.
+- Fixed a second, empty Garmin activity sometimes saved after finishing a workout on the watch.
 
 ## What's new (1.1.0)
 

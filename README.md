@@ -84,7 +84,7 @@ A sideloaded app has no settings page in Garmin Connect, so it needs the built-i
 
 1. The app is listed as "Lift Log for Liftosaur", an unofficial name. Use "Liftosaur" alone only with permission from Liftosaur's author.
 2. Run `scripts/package.sh`.
-3. Sign in at https://apps.garmin.com/developer with a Garmin account and upload `bin/LiftosaurGarmin.iq`. To test first, mark it as a Beta App: only you can install it.
+3. Sign in at https://apps.garmin.com/developer/dashboard with a Garmin account and upload `bin/LiftosaurGarmin.iq`. To test first, mark it as a Beta App: only you can install it.
 4. Add a description, screenshots (`scripts/preview.sh` makes them), and say that the app needs Liftosaur Premium and an API key.
 5. Garmin reviews the app, usually within a few days. Users then install it from the Connect IQ Store and paste their key in its settings.
 
