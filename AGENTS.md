@@ -38,6 +38,7 @@ Store (Application.Storage): workout, queue, rest, skipped, focus, rec, halt, no
 ```
 
 - **Controller** (`source/Controller.mc`) owns the flow: boot, start, log, save, undo, add set, finish, discard, phone-finish. It changes `Store` first (optimistic), queues the write, then calls `Sync.drain()`.
+- **A queued finish is final.** Until the server has the finish, `GET /workout/current` still returns that workout, and adopting it starts a second, empty Garmin activity (#8). So while `Queue.hasFinish(Store.queue())`, `boot()` only drains and shows the waiting screen. Anything new that fetches or adopts the current workout must check this too.
 - **Sync** (`source/Sync.mc`) sends the queue in order: consecutive set writes for one workout go as one batch (`Queue.headRunLength`). It retries with backoff, polls `GET /workout/current` every 15 s during a workout, adopts the server's workout (`SlimWorkout.applyPending` re-applies unsent writes on top), and reports `onWorkoutGone`, `onHalt`, `onSetsSent`.
 - **Pure modules** hold every rule and are where tests go: `Look` (what screens show), `Nav` (moving between sets), `FitExercise` (Liftosaur exercise → FIT exercise category and name), `Prompt` (input fields), `TimedSet`, `Weight`, `Rest`, `Queue`, `Requests` (request bodies), `ErrorPolicy` (status → action), `SlimWorkout` (shrinks the API payload, cursor), `DayPick`, `ApiKey`, `GlanceText`.
 - **Views** in `source/ui/` read `Store`, call pure modules and draw. `Theme.drawRows` lays out a stack of rows sized from the watch's fonts (`Theme.TIERS`, largest that fits); never use fixed pixel sizes.
@@ -86,12 +87,16 @@ Source: `lambda/utils/apiv1Workout.ts` in https://github.com/astashov/liftosaur.
 - A set's `plates` are the plates to load for that set, not the plates the gym has. Weight steps are 2.5 kg / 5 lb.
 - A set's `timer` is already resolved (set, superset, workout or warmup default).
 - The server starts the phone's rest timer when it processes the set write, not when the watch logged it. `Controller.onSetsSent` moves a running watch rest to the server's time.
-- Not exposed by the API (so the watch can't follow them): the exercise selected on the phone (`currentEntryIndex`) and the phone's rest timer (`timer`, `timerSince`). Deleting a set and personal records have no API either.
+- Not exposed by the API (so the watch can't follow them): the exercise selected on the phone (`currentEntryIndex`), the phone's rest timer (`timer`, `timerSince`) and when a set was completed. Deleting a set and personal records have no API either.
+- A set completed on the phone reaches the watch only at the next poll (every 15 s), so the watch has to estimate when the phone's rest began (#11; PR #13 starts it halfway through the window). The proposal astashov/liftosaur#705, with PR astashov/liftosaur#706, adds `workout.restTimer` (`setId`, `duration` s, `since` ms) and `completed.timestamp` (ms). Until it is deployed, don't rely on either; once it is, prefer them and keep the estimate as the fallback.
+- The phone's rest-over notification is a local notification the Liftosaur app schedules; the watch can't suppress it (#12). Users can turn it off in Liftosaur: Settings → Notifications → Rest timer.
 - Every request sends `Authorization: Bearer <key>`. Writes (anything but GET) also send `X-Liftosaur-Client` (`Config.CLIENT`, bump with the store version) and `X-Liftosaur-Device-Id`.
 
 ## Garmin exercises
 
 Garmin Connect builds its exercise list and muscle map from FIT `set` and `exercise_title` messages. A Connect IQ app can't write those: `ActivityRecording` only adds laps and developer fields (session, lap, record). So each lap carries developer fields `fit_category`, `fit_exercise` and `exercise_id`, for a companion tool to turn into exercise sets. The mapping table is `resources/jsonData/fit_exercises.json`, built by `tools/fit-exercises/` (see its README). It is about 19 KB in memory: `Controller.fitCode` loads it once per workout and keeps only that workout's codes.
+
+Real exercise sets in Garmin Connect need a server-side integration: astashov/liftosaur#707 proposes that Liftosaur use Garmin's Training API (partner program) to push workouts to the Garmin calendar. Nothing in this app can do it.
 
 ## Ids that must never change
 
@@ -104,7 +109,23 @@ Changing these breaks installed apps or recorded activities:
 
 ## Workflow and releases
 
-`main` is protected: work on a branch, open a pull request, squash-merge (linear history, no force pushes). A release is a PR that bumps `Config.CLIENT` and adds `## What's new (<version>)` to `store/listing.md`; after merging, `scripts/release.sh <version>` builds from a clean checkout, tags and creates the GitHub release with the `.iq`. The store form answers are in `store/listing.md`. When `store/PRIVACY.md` changes, update the public copy linked there (a GitHub gist) too.
+`main` is protected: work on a branch, open a pull request, squash-merge (linear history, no force pushes). The maintainer merges pull requests. A release is a PR that bumps `Config.CLIENT` and adds `## What's new (<version>)` to `store/listing.md`; after merging, `scripts/release.sh <version>` builds from a clean checkout, tags and creates the GitHub release with the `.iq`. The store form answers are in `store/listing.md`. When `store/PRIVACY.md` changes, update the public copy linked there (a GitHub gist) too.
+
+Store facts:
+
+- Upload at https://apps.garmin.com/developer/dashboard (the bare `/developer` address returns 404).
+- Each upload needs a new version number, so a fix after an uploaded release is the next version, never a re-upload. The last uploaded version is the newest `v*` tag.
+- The store listing id is `5328dbdc-92a1-4e37-ad71-71e3e65f4bfe` (https://apps.garmin.com/apps/5328dbdc-92a1-4e37-ad71-71e3e65f4bfe); it is not the manifest app id. If the page fails, `https://apps.garmin.com/api/appsLibraryExternalServices/api/asw/apps/<listing id>` says why: in December 2026 it answered `removed from the store due to DSA` until the developer completed Garmin's EU Digital Services Act trader verification.
+- An earlier listing under another app id had versions 1.3.0 and 1.4.0; this app id restarted at 1.0.0. They don't count against this listing's versions.
+
+## Contributing to Liftosaur
+
+API changes this app needs go upstream to https://github.com/astashov/liftosaur as an issue and a PR from the fork `StanislavHinov/liftosaur` (branch from `upstream/master`). Their API tests:
+
+- Need Node 22 (`.nvmrc`: `lts/jod`); mocha fails to load on newer Node.
+- Setup: `npm ci`, `npm run build:markdown` (generates `src/generated/`), `cp localdomain.default.js localdomain.js`.
+- Run: `TS_NODE_TRANSPILE_ONLY=1 npx mocha -r ts-node/register --timeout 0 test/api.test.ts` (add `-g "workout endpoints"` for the Workout API).
+- `test/api.test.ts` checks the exact payload shape, so a new field also goes in that test and in `docs/content/api.md`. `Date.now` is stubbed there, but rest timers start from `new Date().getTime()`.
 
 ## Conventions
 
