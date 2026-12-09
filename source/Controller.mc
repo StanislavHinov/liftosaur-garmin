@@ -534,19 +534,23 @@ class Controller {
 
     // The rest after a set, when it has one and a set is left to do.
     function startRest(set) {
+        startRestAt(set, nowSec());
+    }
+
+    function startRestAt(set, at) {
         var timer = set["timer"];
         var hasNext = Store.cursor() != null;
-        Store.setRest(timer != null && timer > 0 && hasNext ? {"at" => nowSec(), "dur" => timer, "setId" => set["setId"]} : null);
+        Store.setRest(timer != null && timer > 0 && hasNext ? {"at" => at, "dur" => timer, "setId" => set["setId"]} : null);
     }
 
     // before is the workout as the watch had it. A set logged on the phone starts its rest here too,
-    // and the watch follows that exercise, as after a set logged on the watch.
-    function onWorkoutUpdated(before) {
+    // from doneAt (Rest.phoneDoneAt), and the watch follows that exercise, as after a set logged on the watch.
+    function onWorkoutUpdated(before, doneAt) {
         var w = Store.workout();
         var done = before == null || w == null ? null : SlimWorkout.lastNewlyDone(before, w);
         if (done != null) {
             Store.setFocus(done[0]["entryId"]);
-            startRest(done[1]);
+            startRestAt(done[1], doneAt);
         }
         _ui.refresh();
     }

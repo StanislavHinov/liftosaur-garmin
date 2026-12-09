@@ -1,6 +1,7 @@
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.Time;
 
 (:test)
 module ErrUtil {
@@ -60,5 +61,17 @@ function errorPolicyWorkoutChecksTheBodyShape(logger as Test.Logger) as Boolean 
     Test.assert(ErrorPolicy.workout(null) == :bad);
     Test.assert(ErrorPolicy.workout({"data" => "x"}) == :bad);
     Test.assert(ErrorPolicy.workout({"data" => {"workout" => {"entries" => "x"}}}) == :bad);
+    return true;
+}
+
+// Issue #11: the API has no time for a set completed on the phone. It was completed after the last
+// update the watch saw and before this request, so the rest starts halfway, the window capped at a poll.
+(:test)
+function restPhoneSetDoneHalfwayThroughTheWindow(logger as Test.Logger) as Boolean {
+    var t0 = Time.now().value();
+    Test.assertEqual(Rest.phoneDoneAt(t0 - 14, t0, 15), t0 - 7);
+    Test.assertEqual(Rest.phoneDoneAt(t0 - 600, t0, 15), t0 - 7);
+    Test.assertEqual(Rest.phoneDoneAt(null, t0, 15), t0);
+    Test.assertEqual(Rest.phoneDoneAt(t0 + 5, t0, 15), t0);
     return true;
 }

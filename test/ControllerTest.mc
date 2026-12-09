@@ -1,6 +1,7 @@
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Test;
+import Toybox.Time;
 
 (:test)
 module ControllerUtil {
@@ -603,5 +604,21 @@ function controllerBootWithQueuedFinishSendsItAndWaits(logger as Test.Logger) as
     }
     Test.assertEqual(rec.started, 0);
     Test.assertEqual(ui.lastShown(), "waiting");
+    return true;
+}
+
+(:test)
+function controllerStartsPhoneSetRestHalfwayBetweenPolls(logger as Test.Logger) as Boolean {
+    var api = new FakeApi();
+    var c = ControllerUtil.startedController(api, new FakeRec(), new FakeUi());
+    var now = Time.now().value();
+    // The last poll came back 14 s ago without the set.
+    c.sync()._seenSec = now - 14;
+    c.sync().poll();
+    api.respond(200, Fixtures.response(Fixtures.workoutRaw(["squatw"])));
+    var at = Store.rest()["at"];
+    Test.assert(at >= now - 8 && at <= now - 6);
+    // The next poll measures from this update.
+    Test.assert(c.sync()._seenSec >= now);
     return true;
 }

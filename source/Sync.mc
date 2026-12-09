@@ -17,6 +17,8 @@ class Sync {
     var _retryAt = null;
     var _polling = false;
     var _polledAt = 0;
+    // When the last update of the workout arrived, in seconds; sets done on the phone are newer.
+    var _seenSec = null;
 
     function initialize(api, listener) {
         _api = api;
@@ -72,6 +74,7 @@ class Sync {
             drain();
         } else if (action.equals("refetch")) {
             _busy = true;
+            _sentSec = Time.now().value();
             _api.request(Requests.current(), method(:onRefetch));
         } else {
             halt(action, data);
@@ -82,6 +85,7 @@ class Sync {
     function startPolling() {
         _polling = true;
         _polledAt = System.getTimer();
+        _seenSec = Time.now().value();
         runClock();
     }
 
@@ -109,7 +113,7 @@ class Sync {
             _retryAt = null;
             onRetryTimer();
         }
-        if (_polling && now - _polledAt >= 15000) {
+        if (_polling && now - _polledAt >= Config.POLL_SEC * 1000) {
             _polledAt = now;
             poll();
         }
@@ -129,6 +133,7 @@ class Sync {
         }
         _busy = true;
         _inFlight = 0;
+        _sentSec = Time.now().value();
         _api.request(Requests.current(), method(:onPoll));
     }
 
@@ -206,7 +211,9 @@ class Sync {
         var w = SlimWorkout.slim(raw);
         SlimWorkout.applyPending(w, Store.queue());
         Store.setWorkout(w);
-        _listener.onWorkoutUpdated(local);
+        var doneAt = Rest.phoneDoneAt(_seenSec, _sentSec, Config.POLL_SEC);
+        _seenSec = Time.now().value();
+        _listener.onWorkoutUpdated(local, doneAt);
     }
 
     function dropWorkout(st) {
